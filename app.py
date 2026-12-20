@@ -144,14 +144,19 @@ async def save_file(_, msg):
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await bot.start()
-    yield
-    await bot.stop()
+    try:
+        yield
+    finally:
+        try:
+            await bot.stop()
+        except RuntimeError:
+            pass
 
 
 app = FastAPI(lifespan=lifespan)
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 async def root():
     return {"service": "stream-bot", "status": "running", "health": "/health"}
 
