@@ -19,7 +19,7 @@ API_HASH = os.environ.get("API_HASH", "d9bb1f56afc148bfba0e5a5632e8ee62")
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "9171364315:AAEP943ntRFWPQ_j_EStFzO_jFYZFzi3pYM")
 ADMIN_ID = int(os.environ.get("ADMIN_ID", "2065836523"))
 DB_CHANNEL = int(os.environ.get("DB_CHANNEL", "-1006047724021"))
-BASE_URL = os.environ.get("BASE_URL", "https://your-service.onrender.com").rstrip("/")
+BASE_URL = os.environ.get("BASE_URL", "https://stream-bot-b3y0.onrender.com").rstrip("/")
 STREAMTAPE_LOGIN = os.environ.get("STREAMTAPE_LOGIN", "cc8b8f462b07cc0230af")
 STREAMTAPE_KEY = os.environ.get("STREAMTAPE_KEY", "lx1OY9zpvvc7qJm")
 
@@ -32,6 +32,10 @@ bot = Client(
     bot_token=BOT_TOKEN,
     in_memory=True,
 )
+
+
+def is_admin(msg) -> bool:
+    return bool(msg.from_user and msg.from_user.id == ADMIN_ID)
 
 
 async def upload_to_streamtape(file_path: str) -> str | None:
@@ -59,9 +63,50 @@ async def upload_to_streamtape(file_path: str) -> str | None:
     return None
 
 
+@bot.on_message(filters.command("start") & filters.private)
+async def start_cmd(_, msg):
+    if not is_admin(msg):
+        await msg.reply_text("यह बोट सिर्फ़ Admin के लिए है।")
+        return
+    await msg.reply_text(
+        "नमस्ते! Stream Bot तैयार है।\n\n"
+        "• कोई भी वीडियो या डॉक्यूमेंट (150 MB तक) भेजें — DB चैनल में सेव और Streamtape बैकअप बनेगा।\n"
+        "• /help — सभी कमांड्स देखें\n"
+        "• /status — कॉन्फ़िगरेशन और बैकअप काउंट चेक करें"
+    )
+
+
+@bot.on_message(filters.command("help") & filters.private)
+async def help_cmd(_, msg):
+    if not is_admin(msg):
+        await msg.reply_text("यह बोट सिर्फ़ Admin के लिए है।")
+        return
+    await msg.reply_text(
+        "कमांड्स:\n"
+        "/start — बोट शुरू करें\n"
+        "/help — मदद देखें\n"
+        "/status — BASE_URL, DB चैनल और cached backup links देखें"
+    )
+
+
+@bot.on_message(filters.command("status") & filters.private)
+async def status_cmd(_, msg):
+    if not is_admin(msg):
+        await msg.reply_text("यह बोट सिर्फ़ Admin के लिए है।")
+        return
+    streamtape_ok = "Enabled" if (STREAMTAPE_LOGIN and STREAMTAPE_KEY) else "Disabled"
+    await msg.reply_text(
+        f"Status: Online\n"
+        f"BASE_URL: {BASE_URL}\n"
+        f"DB_CHANNEL: {DB_CHANNEL}\n"
+        f"Streamtape Backup: {streamtape_ok}\n"
+        f"Cached Backup Links: {len(BACKUP_LINKS)}"
+    )
+
+
 @bot.on_message(filters.private & (filters.video | filters.document))
 async def save_file(_, msg):
-    if not msg.from_user or msg.from_user.id != ADMIN_ID:
+    if not is_admin(msg):
         await msg.reply_text("सिर्फ़ Admin फ़ाइल अपलोड कर सकता है।")
         return
 
@@ -104,6 +149,11 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+
+@app.get("/")
+async def root():
+    return {"service": "stream-bot", "status": "running", "health": "/health"}
 
 
 @app.get("/health")
